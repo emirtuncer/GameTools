@@ -202,13 +202,15 @@ public class ProfileDetailView : RoundedPanel
 
 public class SettingsForm : Form
 {
-    readonly ToggleSwitch tglStartup, tglTray;
+    readonly ToggleSwitch tglStartup, tglTray, tglOverlay;
     readonly Label lblKey;
     public bool StartWithWindows => tglStartup.Checked;
     public bool TrayMode => tglTray.Checked;
+    public bool OverlayOn => tglOverlay.Checked;
 
     // `defaults` is edited in place. `changeHotkey` shows the key-capture dialog and returns the new label.
-    public SettingsForm(string hotkeyLabel, bool startup, bool tray, GameProfile defaults, Func<IWin32Window, string> changeHotkey)
+    public SettingsForm(string hotkeyLabel, bool startup, bool tray, GameProfile defaults, Func<IWin32Window, string> changeHotkey,
+        bool overlay = false, string overlayHotkey = "")
     {
         Text = "Settings";
         AutoScaleDimensions = new SizeF(96F, 96F);
@@ -233,6 +235,8 @@ public class SettingsForm : Form
 
         tglStartup = new ToggleSwitch("Start with Windows") { Checked = startup };
         tglTray = new ToggleSwitch("Minimize and close to tray") { Checked = tray };
+        tglOverlay = new ToggleSwitch($"Performance overlay  ({overlayHotkey})") { Checked = overlay };
+        var overlayHint = new Label { Text = "FPS, GPU load, power, VRAM, CPU and RAM over the active window. FPS needs admin.", ForeColor = Theme.Dim, Font = Theme.Caption, Height = 20 };
 
         var defHint = new Label { Text = "Used when you capture a game that has no profile yet.", ForeColor = Theme.Dim, Font = Theme.Caption, Height = 20 };
         var editor = new OptionsEditor();
@@ -247,7 +251,7 @@ public class SettingsForm : Form
         var rows = new Control[]
         {
             Stacking.Section("Capture hotkey"), hkRow, hkHint,
-            Stacking.Section("General"), tglStartup, tglTray,
+            Stacking.Section("General"), tglStartup, tglTray, tglOverlay, overlayHint,
             Stacking.Section("Defaults for new games"), defHint, editor,
             Stacking.Spacer(16), footer
         };

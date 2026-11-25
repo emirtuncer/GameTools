@@ -19,6 +19,7 @@
 - **Audio Mute on Alt+Tab** — Automatically mute the game when you switch away, unmute when you return
 - **Game Profiles** — Save per-game settings that persist across sessions. Applying settings now also saves the profile automatically
 - **Favorites & Auto-Detect** — Mark profiles as favorites to auto-apply settings when the game launches. Favoriting an already-open game applies instantly
+- **Performance Overlay** — A small click-through panel over the active window showing FPS (with frame time and 1% low), GPU load, clock, temperature, power draw, VRAM, CPU and RAM. Toggle with `Ctrl+Alt+O`, from the tray menu, or in Settings. GPU stats need an NVIDIA card; FPS is read from DXGI present events (DX10/11/12 games, not Vulkan/OpenGL) and needs GameTools running as admin or your account in the *Performance Log Users* group. Shows over windowed and borderless games, not exclusive fullscreen
 - **Global Hotkey** — Trigger capture from anywhere (default: `Ctrl+Alt+G`, customizable)
 - **Start with Windows** — Optional startup entry via the Windows registry
 - **System Tray** — Minimize to tray to keep it out of the way; with tray mode on, closing the window hides it instead of quitting

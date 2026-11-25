@@ -48,6 +48,14 @@ public class GameToolsForm : Form
     string hkLabel = "Ctrl+Alt+G";
     const int HOTKEY_ID = 9001;
 
+    // Performance overlay (FPS / GPU / CPU), toggled with Ctrl+Alt+O
+    const int OVERLAY_HOTKEY_ID = 9002;
+    const uint OverlayMod = Win32.MOD_CONTROL | Win32.MOD_ALT, OverlayVk = 0x4F; // O
+    const string OverlayHotkeyLabel = "Ctrl+Alt+O";
+    PerfOverlay? overlay;
+    bool overlayOn;
+    ToolStripMenuItem? trayOverlayItem;
+
     // Controls
     Label lblTarget = null!, lblStatus = null!, lblHotkeyHint = null!, lblListEmpty = null!;
     ModernButton btnCapture = null!;
@@ -91,6 +99,9 @@ public class GameToolsForm : Form
         // Only start hidden when launched at Windows startup (--minimized); a manual launch opens in front.
         WindowState = startMinimized ? FormWindowState.Minimized : FormWindowState.Normal;
         Win32.RegisterHotKey(Handle, HOTKEY_ID, hkMod | Win32.MOD_NOREPEAT, hkVk);
+        if (!Win32.RegisterHotKey(Handle, OVERLAY_HOTKEY_ID, OverlayMod | Win32.MOD_NOREPEAT, OverlayVk))
+            Status($"Overlay hotkey {OverlayHotkeyLabel} is taken by another app");
+        if (overlayOn) SetOverlay(true);
         RegisterRawInput();
         autoDetectThread = new Thread(AutoDetectLoop) { IsBackground = true };
         autoDetectThread.Start();
@@ -220,6 +231,8 @@ public class GameToolsForm : Form
     {
         trayMenu = new ContextMenuStrip();
         trayMenu.Items.Add("Show", null, (_, _) => RestoreFromTray());
+        trayOverlayItem = new ToolStripMenuItem($"Performance overlay ({OverlayHotkeyLabel})", null, (_, _) => SetOverlay(!overlayOn));
+        trayMenu.Items.Add(trayOverlayItem);
         trayMenu.Items.Add("Exit", null, (_, _) => { exiting = true; if (trayIcon != null) trayIcon.Visible = false; Close(); });
         trayIcon = new NotifyIcon
         {
@@ -389,6 +402,7 @@ public class GameToolsForm : Form
         _cachedSettings = null;
         ApplyDefaultsFrom(s);
         if (s.TryGetValue("tray_mode", out var v)) trayMode = Convert.ToBoolean(v);
+        if (s.TryGetValue("overlay_on", out v)) overlayOn = Convert.ToBoolean(v);
         ApplyGamepadSettingsToUi(GamepadSettings.FromDict(s));
     }
 
@@ -418,6 +432,7 @@ public class GameToolsForm : Form
         var d = DefaultsDict();
         d["hk_mod"] = (int)hkMod; d["hk_vk"] = (int)hkVk; d["hk_label"] = hkLabel;
         d["tray_mode"] = trayMode;
+        d["overlay_on"] = overlayOn;
         d["gp_wasd"] = chkWasd.Checked; d["gp_ramp_up"] = trkRampUp.Value;
         d["gp_ramp_down"] = trkRampDown.Value; d["gp_mouse"] = chkMouse.Checked;
         d["gp_sensitivity"] = trkSensitivity.Value;
@@ -557,16 +572,40 @@ public class GameToolsForm : Form
     {
         var edited = defaults.Clone();
         bool startup = IsStartupEnabled();
-        using var f = new SettingsForm(hkLabel, startup, trayMode, edited, ChangeHotkey);
+        using var f = new SettingsForm(hkLabel, startup, trayMode, edited, ChangeHotkey, overlayOn, OverlayHotkeyLabel);
         f.ShowDialog(this);
         defaults = edited;
         if (f.StartWithWindows != startup) SetStartupEnabled(f.StartWithWindows);
         trayMode = f.TrayMode;
+        if (f.OverlayOn != overlayOn) SetOverlay(f.OverlayOn, save: false);
         SaveSettings();
         Status("Settings saved");
     }
 
     void UpdateHotkeyHint() => lblHotkeyHint.Text = $"Capture: {hkLabel}";
+
+    // ---- Performance overlay --------------------------------------------------------------
+
+    void SetOverlay(bool on, bool save = true)
+    {
+        overlayOn = on;
+        if (on)
+        {
+            overlay ??= new PerfOverlay();
+            overlay.Show();
+            if (PresentCounter.Error != null)
+                Status($"Overlay on — FPS unavailable ({PresentCounter.Error}); run GameTools as admin for FPS");
+            else Status("Overlay on");
+        }
+        else
+        {
+            overlay?.Dispose();
+            overlay = null;
+            Status("Overlay off");
+        }
+        if (trayOverlayItem != null) trayOverlayItem.Checked = on;
+        if (save) SaveSettings();
+    }
 
     // ---- Gamepad (optional plugin) --------------------------------------------------------
 
@@ -1053,6 +1092,8 @@ public class GameToolsForm : Form
     {
         if (m.Msg == Win32.WM_HOTKEY && m.WParam.ToInt32() == HOTKEY_ID)
             StartCapture();
+        if (m.Msg == Win32.WM_HOTKEY && m.WParam.ToInt32() == OVERLAY_HOTKEY_ID)
+            SetOverlay(!overlayOn);
         if (m.Msg == Win32.WM_INPUT && GamepadEmulator.IsRunning)
         {
             uint size = (uint)Marshal.SizeOf<Win32.RAWINPUT>();
@@ -1385,6 +1426,7 @@ public class GameToolsForm : Form
         try { if (trayIcon != null) { trayIcon.Visible = false; trayIcon.Dispose(); trayIcon = null; } } catch (Exception ex) { Debug.WriteLine("Cleanup tray: " + ex.Message); }
         try { trayMenu?.Dispose(); trayMenu = null; } catch (Exception ex) { Debug.WriteLine("Cleanup trayMenu: " + ex.Message); }
         try { Win32.UnregisterHotKey(Handle, HOTKEY_ID); } catch (Exception ex) { Debug.WriteLine("Cleanup hotkey: " + ex.Message); }
+        try { Win32.UnregisterHotKey(Handle, OVERLAY_HOTKEY_ID); overlay?.Dispose(); overlay = null; } catch (Exception ex) { Debug.WriteLine("Cleanup overlay: " + ex.Message); }
         try { webServer?.Dispose(); webServer = null; } catch (Exception ex) { Debug.WriteLine("Cleanup webserver: " + ex.Message); }
         // Only settings are saved here; profiles are already persisted on every change
         // (apply / favorite / edit / delete), so re-writing the profiles file on close is
