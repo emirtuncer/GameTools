@@ -6,6 +6,7 @@ public static class Constants
     public const int CaptureCountdownSec = 5;
     public const int CaptureIntervalMs = 1000;
     public const int ClipLoopMs = 500;
+    public const int ClipFocusedLoopMs = 15;
     public const int AutoDetectMs = 3000;
     public const int ActionSettleMs = 100;
     public const int ThreadJoinMs = 1000;

@@ -47,7 +47,8 @@ public static class Theme
 
     public const string GlyphSettings = "", GlyphDelete = "", GlyphStar = "",
         GlyphStarFill = "", GlyphSearch = "", GlyphAdd = "", GlyphPlay = "",
-        GlyphUnlock = "";
+        GlyphUnlock = "",
+        GlyphSave = "", GlyphUndo = "", GlyphDownload = "", GlyphFolder = "", GlyphSliders = "";
 
     public static Color Blend(Color a, Color b, float t)
     {

@@ -6,6 +6,7 @@ public static class Win32
 {
     [DllImport("user32.dll")] public static extern bool ClipCursor(ref RECT rect);
     [DllImport("user32.dll")] public static extern bool ClipCursor(IntPtr ptr);
+    [DllImport("user32.dll")] public static extern bool GetClipCursor(out RECT rect);
     [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
     [DllImport("user32.dll")] public static extern bool IsWindow(IntPtr hwnd);
     [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr hwnd, out RECT rect);
@@ -27,6 +28,7 @@ public static class Win32
     [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr hwnd, int cmd);
     [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr hwnd);
     [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr hwnd);
+    [DllImport("user32.dll")] public static extern bool IsZoomed(IntPtr hwnd);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern uint RegisterWindowMessage(string msg);
     [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr hwnd, uint msg, IntPtr wParam, IntPtr lParam);
     [DllImport("dwmapi.dll")] public static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int value, int size);
@@ -56,6 +58,7 @@ public static class Win32
 
     public const int SW_RESTORE = 9;
     public const int SW_SHOW = 5;
+    public const int SW_MAXIMIZE = 3;
     public const uint SWP_NOMOVE = 0x0002, SWP_NOSIZE = 0x0001, SWP_NOZORDER = 0x0004,
                       SWP_NOACTIVATE = 0x0010, SWP_FRAMECHANGED = 0x0020;
     public const int GWL_STYLE = -16, GWL_EXSTYLE = -20;

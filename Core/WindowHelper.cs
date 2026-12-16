@@ -58,6 +58,39 @@ public static class WindowHelper
         return mi;
     }
 
+    // "\\.\DISPLAY2" -> "Display 2".
+    public static string MonitorShortName(string deviceName)
+    {
+        var m = System.Text.RegularExpressions.Regex.Match(deviceName, @"(\d+)$");
+        return m.Success ? "Display " + m.Groups[1].Value : deviceName.TrimStart('\\', '.');
+    }
+
+    // Moves the window onto the monitor with the given device name, keeping its position relative
+    // to the work area (clamped so it stays fully on screen). Returns false if the monitor isn't
+    // connected or the window is already there.
+    public static bool MoveToMonitor(IntPtr hwnd, string deviceName)
+    {
+        var target = Screen.AllScreens.FirstOrDefault(s => string.Equals(s.DeviceName, deviceName, StringComparison.OrdinalIgnoreCase));
+        if (target == null) return false;
+        var cur = GetMonitor(hwnd).rcWork;
+        var dst = target.WorkingArea;
+        if (cur.Left == dst.Left && cur.Top == dst.Top && cur.Right == dst.Right && cur.Bottom == dst.Bottom) return false;
+
+        // A maximized window must be restored to move, then re-maximized on the new monitor.
+        bool zoomed = Win32.IsZoomed(hwnd);
+        if (zoomed) Win32.ShowWindow(hwnd, Win32.SW_RESTORE);
+
+        Win32.GetWindowRect(hwnd, out Win32.RECT r);
+        int w = r.Right - r.Left, h = r.Bottom - r.Top;
+        int x = dst.Left + (r.Left - cur.Left), y = dst.Top + (r.Top - cur.Top);
+        x = Math.Max(dst.Left, Math.Min(x, dst.Right - w));
+        y = Math.Max(dst.Top, Math.Min(y, dst.Bottom - h));
+        Win32.SetWindowPos(hwnd, IntPtr.Zero, x, y, w, h, Win32.SWP_NOZORDER | Win32.SWP_NOACTIVATE);
+
+        if (zoomed) Win32.ShowWindow(hwnd, Win32.SW_MAXIMIZE);
+        return true;
+    }
+
     public static void Center(IntPtr hwnd, int? tw = null, int? th = null)
     {
         var mi = GetMonitor(hwnd);
@@ -76,6 +109,27 @@ public static class WindowHelper
 
     public static Win32.RECT ClipToWindow(IntPtr hwnd, int edgePad = Constants.EdgePadding)
     {
+        var clip = ClipRectFor(hwnd, edgePad);
+        Win32.ClipCursor(ref clip);
+        return clip;
+    }
+
+    // Re-applies our clip only when something else replaced it. Games clip the cursor themselves
+    // (often to their whole window, edge to edge), which lets it touch the screen edge and pop an
+    // auto-hidden taskbar; checking often and restoring at once keeps those windows tiny.
+    // Returns true when the clip had to be restored.
+    public static bool EnsureClip(IntPtr hwnd, int edgePad = Constants.EdgePadding)
+    {
+        var want = ClipRectFor(hwnd, edgePad);
+        if (Win32.GetClipCursor(out var cur) && cur.Left == want.Left && cur.Top == want.Top && cur.Right == want.Right && cur.Bottom == want.Bottom)
+            return false;
+        Win32.ClipCursor(ref want);
+        return true;
+    }
+
+    // The window's client area in screen coordinates, pulled in from any monitor edge it touches.
+    public static Win32.RECT ClipRectFor(IntPtr hwnd, int edgePad = Constants.EdgePadding)
+    {
         var pt = new Win32.POINT();
         Win32.ClientToScreen(hwnd, ref pt);
         Win32.GetClientRect(hwnd, out Win32.RECT client);
@@ -87,8 +141,6 @@ public static class WindowHelper
         if (clip.Top <= mon.Top) clip.Top = mon.Top + edgePad;
         if (clip.Right >= mon.Right) clip.Right = mon.Right - edgePad;
         if (clip.Bottom >= mon.Bottom) clip.Bottom = mon.Bottom - edgePad;
-
-        Win32.ClipCursor(ref clip);
         return clip;
     }
 

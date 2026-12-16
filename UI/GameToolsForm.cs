@@ -201,6 +201,7 @@ public class GameToolsForm : Form
         detail.ReleaseClicked += Release;
         detail.FavoriteClicked += ToggleFavorite;
         detail.DeleteClicked += DeleteSelectedProfile;
+        detail.Dlss5.ProfileChanged += SaveProfiles;
         if (Constants.GamepadPluginEnabled) detail.AddSection(GamepadPluginGroup(340));
         var right = new Panel { Dock = DockStyle.Fill, Padding = new Padding(8, 2, 14, 14) };
         right.Controls.Add(detail);
@@ -414,6 +415,7 @@ public class GameToolsForm : Form
         if (s.TryGetValue("remove_border", out v)) defaults.RemoveBorder = Convert.ToBoolean(v);
         if (s.TryGetValue("black_bg", out v)) defaults.BlackBg = Convert.ToBoolean(v);
         if (s.TryGetValue("mute_bg", out v)) defaults.MuteBg = Convert.ToBoolean(v);
+        if (s.TryGetValue("monitor", out v)) defaults.Monitor = v?.ToString() ?? "";
         if (s.TryGetValue("custom_res", out v)) defaults.CustomRes = Convert.ToBoolean(v);
         if (s.TryGetValue("res_w", out v) && int.TryParse(v.ToString(), out int w) && w > 0) defaults.ResW = w;
         if (s.TryGetValue("res_h", out v) && int.TryParse(v.ToString(), out int h) && h > 0) defaults.ResH = h;
@@ -424,7 +426,7 @@ public class GameToolsForm : Form
         ["center"] = defaults.Center, ["clip"] = defaults.Clip,
         ["remove_border"] = defaults.RemoveBorder, ["black_bg"] = defaults.BlackBg,
         ["mute_bg"] = defaults.MuteBg, ["custom_res"] = defaults.CustomRes,
-        ["res_w"] = defaults.ResW, ["res_h"] = defaults.ResH
+        ["res_w"] = defaults.ResW, ["res_h"] = defaults.ResH, ["monitor"] = defaults.Monitor
     };
 
     void SaveSettings()
@@ -545,18 +547,35 @@ public class GameToolsForm : Form
         refreshingRunning = true;
         try
         {
+            // Profiles that don't know where their exe lives yet pick the path up while the game runs.
+            var needPath = new HashSet<string>(profiles.Where(kv => kv.Value.ExePath == "").Select(kv => kv.Key), StringComparer.OrdinalIgnoreCase);
+            var foundPaths = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             var names = await Task.Run(() =>
             {
                 var set = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
                 foreach (var p in Process.GetProcesses())
                 {
-                    try { set.Add(p.ProcessName + ".exe"); }
+                    try
+                    {
+                        string name = p.ProcessName + ".exe";
+                        set.Add(name);
+                        if (needPath.Contains(name) && !foundPaths.ContainsKey(name) && p.MainModule?.FileName is string path)
+                            foundPaths[name] = path;
+                    }
                     catch (Exception) { }
                     finally { p.Dispose(); }
                 }
                 return set;
             });
-            if (IsDisposed || names.SetEquals(runningExes)) return;
+            if (IsDisposed) return;
+            if (foundPaths.Count > 0)
+            {
+                foreach (var kv in foundPaths)
+                    if (profiles.TryGetValue(kv.Key, out var prof) && prof.ExePath == "") prof.ExePath = kv.Value;
+                SaveProfiles();
+                if (selectedExe != null && foundPaths.ContainsKey(selectedExe)) detail.RefreshDlss5();
+            }
+            if (names.SetEquals(runningExes)) return;
             runningExes = names;
             foreach (var row in profileList.Items) row.Running = runningExes.Contains(row.Exe);
             profileList.Invalidate();
@@ -876,6 +895,13 @@ public class GameToolsForm : Form
         var actions = new List<string>();
         if (p.RemoveBorder) { WindowHelper.RemoveBorder(hwnd); Thread.Sleep(Constants.ActionSettleMs); actions.Add("border removed"); }
 
+        if (p.Monitor != "")
+        {
+            if (WindowHelper.MoveToMonitor(hwnd, p.Monitor)) { actions.Add("moved to " + WindowHelper.MonitorShortName(p.Monitor)); Thread.Sleep(Constants.ActionSettleMs); }
+            else if (!Screen.AllScreens.Any(s => string.Equals(s.DeviceName, p.Monitor, StringComparison.OrdinalIgnoreCase)))
+                actions.Add(WindowHelper.MonitorShortName(p.Monitor) + " not connected");
+        }
+
         if (p.CustomRes || p.Center)
         {
             int? tw = null, th = null;
@@ -981,7 +1007,7 @@ public class GameToolsForm : Form
             IntPtr fg = Win32.GetForegroundWindow();
             if (fg == targetHwnd)
             {
-                WindowHelper.ClipToWindow(targetHwnd);
+                WindowHelper.EnsureClip(targetHwnd);
                 if (!clipped)
                 {
                     if (useBlack) Invoke(ShowBlackBg);
@@ -1001,7 +1027,8 @@ public class GameToolsForm : Form
                 }
                 clipped = false;
             }
-            Thread.Sleep(Constants.ClipLoopMs);
+            // While the game has focus, watch closely so a clip the game sets itself is undone at once.
+            Thread.Sleep(clipped ? Constants.ClipFocusedLoopMs : Constants.ClipLoopMs);
         }
     }
 

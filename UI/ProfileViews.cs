@@ -9,6 +9,7 @@ public class OptionsEditor : Panel
     public event Action? Changed;
     readonly ToggleSwitch customRes, center, border, clip, blackBg, mute;
     readonly InputBox resW, resH;
+    readonly MonitorPicker monitor = new();
     readonly Panel resRow;
     bool loading;
 
@@ -30,7 +31,7 @@ public class OptionsEditor : Panel
 
         var rows = new Control[]
         {
-            Stacking.Section("Window"), customRes, resRow, center, border,
+            Stacking.Section("Window"), monitor, customRes, resRow, center, border,
             Stacking.Section("While playing"), clip, blackBg, mute
         };
         Stacking.Stack(this, rows);
@@ -40,6 +41,7 @@ public class OptionsEditor : Panel
             t.CheckedChanged += (_, _) => OnChanged();
         resW.Box.TextChanged += (_, _) => OnChanged();
         resH.Box.TextChanged += (_, _) => OnChanged();
+        monitor.Changed += OnChanged;
     }
 
     void OnChanged()
@@ -54,6 +56,7 @@ public class OptionsEditor : Panel
         customRes.Checked = p.CustomRes; center.Checked = p.Center; border.Checked = p.RemoveBorder;
         clip.Checked = p.Clip; blackBg.Checked = p.BlackBg; mute.Checked = p.MuteBg;
         resW.Box.Text = p.ResW.ToString(); resH.Box.Text = p.ResH.ToString();
+        monitor.Value = p.Monitor;
         loading = false;
         resW.Enabled = resH.Enabled = customRes.Checked;
     }
@@ -63,8 +66,87 @@ public class OptionsEditor : Panel
     {
         p.CustomRes = customRes.Checked; p.Center = center.Checked; p.RemoveBorder = border.Checked;
         p.Clip = clip.Checked; p.BlackBg = blackBg.Checked; p.MuteBg = mute.Checked;
+        p.Monitor = monitor.Value;
         if (int.TryParse(resW.Box.Text, out int w) && w > 0 && w <= 15360) p.ResW = w;
         if (int.TryParse(resH.Box.Text, out int h) && h > 0 && h <= 8640) p.ResH = h;
+    }
+}
+
+// "Move to monitor" row: label on the left, dark owner-drawn dropdown of connected monitors on the right.
+// The value is a Screen.DeviceName, or "" for "leave it where it is". A saved monitor that is not
+// connected right now stays in the list (marked) so editing other options doesn't silently drop it.
+public class MonitorPicker : Panel
+{
+    public event Action? Changed;
+    readonly ComboBox combo;
+    readonly List<string> values = [];
+    bool filling;
+
+    public MonitorPicker()
+    {
+        Height = 44;
+        var lbl = new Label { Text = "Move to monitor", Font = Theme.Body, ForeColor = Theme.FG, Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft };
+        combo = new ComboBox
+        {
+            DropDownStyle = ComboBoxStyle.DropDownList, FlatStyle = FlatStyle.Flat,
+            DrawMode = DrawMode.OwnerDrawFixed, ItemHeight = 24, Width = 230,
+            BackColor = Theme.BG2, ForeColor = Theme.FG, Font = Theme.Body, Cursor = Cursors.Hand
+        };
+        var holder = new Panel { Dock = DockStyle.Right, Width = 230, Padding = new Padding(0, 6, 0, 0) };
+        combo.Dock = DockStyle.Top;
+        holder.Controls.Add(combo);
+        Controls.Add(lbl);
+        Controls.Add(holder);
+
+        combo.DrawItem += DrawItem;
+        combo.DropDown += (_, _) => Fill(Value); // pick up monitors plugged in since the last fill
+        combo.SelectedIndexChanged += (_, _) => { if (!filling) Changed?.Invoke(); };
+        Fill("");
+    }
+
+    [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+    public string Value
+    {
+        get => combo.SelectedIndex >= 0 && combo.SelectedIndex < values.Count ? values[combo.SelectedIndex] : "";
+        set => Fill(value ?? "");
+    }
+
+    void Fill(string selected)
+    {
+        filling = true;
+        combo.BeginUpdate();
+        combo.Items.Clear();
+        values.Clear();
+        combo.Items.Add("Don't move (current)");
+        values.Add("");
+        foreach (var s in Screen.AllScreens.OrderBy(s => s.Bounds.Left).ThenBy(s => s.Bounds.Top))
+        {
+            string text = $"{WindowHelper.MonitorShortName(s.DeviceName)}  ·  {s.Bounds.Width}×{s.Bounds.Height}";
+            if (s.Primary) text += "  (primary)";
+            combo.Items.Add(text);
+            values.Add(s.DeviceName);
+        }
+        if (selected != "" && !values.Contains(selected, StringComparer.OrdinalIgnoreCase))
+        {
+            combo.Items.Add($"{WindowHelper.MonitorShortName(selected)}  (not connected)");
+            values.Add(selected);
+        }
+        int idx = values.FindIndex(v => string.Equals(v, selected, StringComparison.OrdinalIgnoreCase));
+        combo.SelectedIndex = Math.Max(idx, 0);
+        combo.EndUpdate();
+        filling = false;
+    }
+
+    void DrawItem(object? sender, DrawItemEventArgs e)
+    {
+        if (e.Index < 0) return;
+        bool hot = (e.State & DrawItemState.Selected) != 0 && (e.State & DrawItemState.ComboBoxEdit) == 0;
+        var bg = hot ? Theme.Surface1 : Theme.BG2;
+        using (var b = new SolidBrush(bg)) e.Graphics.FillRectangle(b, e.Bounds);
+        var fg = values[e.Index] == "" ? Theme.Subtext : Theme.FG;
+        var r = new Rectangle(e.Bounds.Left + 8, e.Bounds.Top, e.Bounds.Width - 8, e.Bounds.Height);
+        TextRenderer.DrawText(e.Graphics, combo.Items[e.Index].ToString(), combo.Font, r, fg, bg,
+            TextFormatFlags.VerticalCenter | TextFormatFlags.Left | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPadding);
     }
 }
 
@@ -73,6 +155,7 @@ public class ProfileDetailView : RoundedPanel
 {
     public event Action? Changed, ApplyClicked, ReleaseClicked, FavoriteClicked, DeleteClicked;
     public readonly OptionsEditor Options = new();
+    public readonly Dlss5Panel Dlss5 = new();
 
     readonly Label lblName, lblExe, lblState, lblEmpty;
     readonly ModernButton btnFav;
@@ -128,7 +211,7 @@ public class ProfileDetailView : RoundedPanel
 
         scroll = new Panel { Dock = DockStyle.Fill, AutoScroll = true };
         scroll.HandleCreated += (_, _) => Win32.SetWindowTheme(scroll.Handle, "DarkMode_Explorer", null); // dark scrollbar
-        Stacking.Stack(scroll, Options);
+        Stacking.Stack(scroll, Options, Dlss5);
         Options.Changed += () => Changed?.Invoke();
 
         content = new Panel { Dock = DockStyle.Fill, Visible = false };
@@ -172,6 +255,7 @@ public class ProfileDetailView : RoundedPanel
         Options.Load(p);
         SetFavorite(p.Favorite);
         SetRunning(running);
+        Dlss5.Bind(exe, p, running);
         lblEmpty.Visible = false;
         content.Visible = true;
     }
@@ -197,7 +281,10 @@ public class ProfileDetailView : RoundedPanel
         lblExe.Text = exe + used;
         lblState.Text = running ? "● Running" : "○ Not running";
         lblState.ForeColor = running ? Theme.Green : Theme.Dim;
+        Dlss5.SetRunning(running);
     }
+
+    public void RefreshDlss5() => Dlss5.Refresh2();
 }
 
 public class SettingsForm : Form
