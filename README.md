@@ -52,12 +52,13 @@ plain command above is all you need. VS Code users can also run the **Generate R
 
 ## Configuration
 
-Settings and profiles are stored as JSON files next to the executable:
+Settings and profiles are stored as JSON files in `%AppData%\GameTools`, shared by every copy of the app. Files left next to the executable by older versions are copied there on first launch.
 
 | File | Purpose |
 |------|---------|
 | `gametools_settings.json` | Hotkey, default toggles, resolution |
 | `gametools_profiles.json` | Per-game profiles and favorites |
+| `gametools_buttons.json` | Remote control button layouts |
 
 ## Project Structure
 

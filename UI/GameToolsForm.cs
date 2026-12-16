@@ -11,9 +11,24 @@ namespace GameTools.UI;
 public class GameToolsForm : Form
 {
     static readonly string AppDir = AppDomain.CurrentDomain.BaseDirectory;
-    static readonly string SettingsPath = Path.Combine(AppDir, "gametools_settings.json");
-    static readonly string ProfilesPath = Path.Combine(AppDir, "gametools_profiles.json");
-    static readonly string ButtonsPath = Path.Combine(AppDir, "gametools_buttons.json");
+    // Data lives in %AppData%\GameTools so every copy of the exe (Debug build, publish, a download) shares it.
+    static readonly string DataDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "GameTools");
+    static readonly string SettingsPath = DataFile("gametools_settings.json");
+    static readonly string ProfilesPath = DataFile("gametools_profiles.json");
+    static readonly string ButtonsPath = DataFile("gametools_buttons.json");
+
+    // Path of a data file in DataDir. On first use it is copied from next to the exe, where older versions kept it.
+    static string DataFile(string name)
+    {
+        string path = Path.Combine(DataDir, name), old = Path.Combine(AppDir, name);
+        try
+        {
+            Directory.CreateDirectory(DataDir);
+            if (!File.Exists(path) && File.Exists(old)) File.Copy(old, path);
+        }
+        catch (Exception ex) { Debug.WriteLine("Migrate " + name + ": " + ex.Message); }
+        return path;
+    }
 
     // Web server for iOS remote control
     WebServer? webServer;
