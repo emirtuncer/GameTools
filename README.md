@@ -38,6 +38,8 @@
 
 Download `GameTools.exe` from the [latest release](https://github.com/emirtuncer/GameTools/releases/latest) and run it. No installer needed — it's a single self-contained executable (~49 MB, bundles the .NET runtime).
 
+The release is scanned on VirusTotal: [view the analysis](https://www.virustotal.com/gui/url/4dc38dff8e863cd1f0f43dcc9a1966a498e1b9d2d6093f3be59205e061332770?nocache=1).
+
 ## Building from Source
 
 ```bash
