@@ -89,8 +89,11 @@ public sealed class PerfOverlay : Form
             if (g.VramUsedGb is double vu && g.VramTotalGb is double vt)
                 r.Add(new Row("VRAM", $"{vu:0.0} / {vt:0} GB", vu / vt > 0.9 ? Theme.Red : Theme.FG));
         }
-        if (SystemStats.CpuPercent() is int cpu) r.Add(new Row("CPU", $"{cpu}%", LoadColor(cpu)));
-        if (SystemStats.Ram() is var (ru, rt)) r.Add(new Row("RAM", $"{ru:0.0} / {rt:0} GB", ru / rt > 0.9 ? Theme.Red : Theme.FG));
+        var game = pid != 0 && pid != Environment.ProcessId ? SystemStats.Process((int)pid) : null;
+        if (SystemStats.CpuPercent() is int cpu)
+            r.Add(new Row("CPU", $"{cpu}%" + (game?.CpuPercent is int gc ? $"  ·  game {gc}%" : ""), LoadColor(cpu)));
+        if (SystemStats.Ram() is var (ru, rt))
+            r.Add(new Row("RAM", $"{ru:0.0} / {rt:0} GB" + (game is { } gm ? $"  ·  game {gm.MemGb:0.0} GB" : ""), ru / rt > 0.9 ? Theme.Red : Theme.FG));
 
         rows = r;
         title = pid != 0 ? ProcessName(pid) : "";
